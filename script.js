@@ -244,11 +244,7 @@ function renderMultilayerDotPlot(data, colorScale, isAll) {
       .style("cursor", "pointer")
       .on("mouseover", function(event, d) {
         d3.select(this).attr("stroke-width", 2.8).attr("stroke-opacity", 1);
-        tooltip.style("opacity", 1).html(
-          "<strong>Track ID:</strong> " + d.track_id + "<br>" +
-          "<strong>Cell ID:</strong> " + d.cell_id + "<br>" +
-          "<strong>Transition:</strong> Frame " + d.fromFrame + " &rarr; " + d.toFrame
-        );
+        tooltip.style("opacity", 1).html("<strong>Track ID:</strong> " + d.track_id + "<br><strong>Cell ID:</strong> " + d.cell_id + "<br><strong>Transition:</strong> Frame " + d.fromFrame + " &rarr; " + d.toFrame);
       })
       .on("mousemove", event => {
         tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 28) + "px");
@@ -291,17 +287,7 @@ function renderMultilayerDotPlot(data, colorScale, isAll) {
 .attr("stroke-width", 1.3)
 .style("cursor", "pointer")
 .on("mouseover", (event, d) => {
-tooltip.style("opacity", 1).html(
-"Track ID: " + d.track_id + "
-" +
-"Cell ID: " + d.cell_id + "
-" +
-"Frame: " + d.frame_t + "
-" +
-"Pos (X, Y): (" + d.position_x_t.toFixed(1) + ", " + d.position_y_t.toFixed(1) + ")
-" +
-"Status: " + d.FUTURE_STATUS
-);
+tooltip.style("opacity", 1).html("<strong>Track ID:</strong> " + d.track_id + "<br><strong>Cell ID:</strong> " + d.cell_id + "<br><strong>Frame:</strong> " + d.frame_t + "<br><strong>Pos (X, Y):</strong> (" + d.position_x_t.toFixed(1) + ", " + d.position_y_t.toFixed(1) + ")<br><strong>Status:</strong> " + d.FUTURE_STATUS);
 })
 .on("mousemove", event => {
 tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 28) + "px");
