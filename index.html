@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Cell Tracking Data Tables</title>
-  <!-- Load D3.js v7 -->
-  <script src="https://d3js.org"></script>
+  <!-- Load D3.js v7 from jsDelivr -->
+  <script src="https://jsdelivr.net"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -13,9 +13,7 @@
       color: #222;
       background-color: #f9fafb;
     }
-    h1, h2 {
-      color: #111;
-    }
+    h1, h2 { color: #111; }
     .table-section {
       background: #fff;
       padding: 1.5rem;
@@ -58,37 +56,30 @@
       top: 0;
       user-select: none;
     }
-    th:hover {
-      background-color: #e5e7eb;
-    }
-    tr:hover {
-      background-color: #f9fafb;
-    }
+    th:hover { background-color: #e5e7eb; }
+    tr:hover { background-color: #f9fafb; }
   </style>
 </head>
 <body>
 
   <h1>Cell Tracking Dashboard</h1>
 
-  <!-- Table 1 -->
   <div class="table-section">
     <h2>Table 1: Overview & IDs</h2>
     <div id="table-1"></div>
   </div>
 
-  <!-- Table 2 -->
   <div class="table-section">
     <h2>Table 2: Positions & Movement</h2>
     <div id="table-2"></div>
   </div>
 
-  <!-- Table 3 -->
   <div class="table-section">
     <h2>Table 3: Lifecycle & Lineage</h2>
     <div id="table-3"></div>
   </div>
 
-  <!-- Load your custom D3 script -->
+  <!-- Ensure script.js is at the very bottom, AFTER D3 -->
   <script src="script.js"></script>
 </body>
 </html>
