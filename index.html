@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Cell Tracking Visualizations (D3.js)</title>
+  <script src="https://d3js.org"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 20px;
+      background: #f5f6f8;
+      color: #222;
+    }
+    .controls {
+      background: #fff;
+      padding: 14px 18px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .chart-card {
+      background: #fff;
+      padding: 16px 20px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      margin-bottom: 24px;
+      overflow-x: auto;
+    }
+    h2 {
+      margin: 0 0 6px 0;
+      font-size: 16px;
+      color: #222;
+    }
+    .subtitle {
+      font-size: 12px;
+      color: #666;
+      margin-bottom: 12px;
+    }
+    select, button {
+      padding: 6px 10px;
+      font-size: 14px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+    }
+    button {
+      cursor: pointer;
+      background: #f1f3f5;
+    }
+    button:hover { background: #e2e6ea; }
+    .legend {
+      display: flex;
+      gap: 14px;
+      font-size: 13px;
+      align-items: center;
+    }
+    .tooltip {
+      position: absolute;
+      background: rgba(20, 20, 20, 0.92);
+      color: #fff;
+      padding: 8px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      line-height: 1.4;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="controls">
+    <div>
+      <label for="trackSelect"><strong>Filter by Track ID:</strong></label>
+      <select id="trackSelect">
+        <option value="ALL">All Tracks</option>
+      </select>
+      <button id="resetBtn">Reset</button>
+    </div>
+
+    <div>
+      <label>
+        <input type="checkbox" id="showLinesToggle" checked />
+        Connect Cells Across Frames (using <code>_t_plus_1</code>)
+      </label>
+    </div>
+
+    <div class="legend">
+      <strong>Future Status:</strong>
+      <span>● divided</span>
+      <span>✕ no_future</span>
+      <span>✚ ok</span>
+    </div>
+  </div>
+
+  <!-- 1. Multilayer Dot Plot -->
+  <div class="chart-card">
+    <h2>1. Multilayer Dot Plot</h2>
+    <div class="subtitle">Small multiples by <code>frame_t</code> with inverted Y-axis (<code>position_y_t</code>) and exact frame-to-frame links.</div>
+    <div id="dotPlot"></div>
+  </div>
+
+  <!-- 2. Amount of Cells Line Graph -->
+  <div class="chart-card">
+    <h2>2. Amount of Cells Line Graph</h2>
+    <div class="subtitle">Distinct count of <code>cell_id</code> per <code>frame_t</code> and <code>track_id</code> (zero-filled for missing frames).</div>
+    <div id="lineChart"></div>
+  </div>
+
+  <!-- 3. Displacement Box Plot -->
+  <div class="chart-card">
+    <h2>3. Displacement Box Plot</h2>
+    <div class="subtitle">Distribution of <code>DISPLACEMENT</code> by <code>track_id</code> (excluding null values).</div>
+    <div id="boxPlot"></div>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    const tooltip = d3.select("#tooltip");
+
+    d3.csv("GT_FLD_2.csv").then(raw => {
+      // Parse rows using exact column headers
+      const data = raw.map(d => ({
+        frame_t: +d.frame_t,
+        cell_id: d.cell_id,
+        track_id: String(d.track_id).trim(),
+        position_x_t: +d.position_x_t,
+        position_y_t: +d.position_y_t,
+        frame_t_plus_1: d.frame_t_plus_1 !== "" ? +d.frame_t_plus_1 : null,
+        position_x_t_plus_1: d.position_x_t_plus_1 !== "" ? +d.position_x_t_plus_1 : null,
+        position_y_t_plus_1: d.position_y_t_plus_1 !== "" ? +d.position_y_t_plus_1 : null,
+        FUTURE_STATUS: (d.FUTURE_STATUS || "ok").trim().toLowerCase(),
+        HAS_FUTURE: String(d.HAS_FUTURE).trim().toUpperCase() === "TRUE",
+        DISPLACEMENT: (d.DISPLACEMENT !== "" && !isNaN(+d.DISPLACEMENT)) ? +d.DISPLACEMENT : null
+      }));
+
+      const allTracks = Array.from(new Set(data.map(d => d.track_id)))
+        .sort((a, b) => +a - +b);
+
+      const colorScale = d3.scaleOrdinal(d3.schemeTableau10).domain(allTracks);
+
+      // Populate Track Dropdown
+      const select = d3.select("#trackSelect");
+      allTracks.forEach(t => {
+        select.append("option").attr("value", t).text(`Track ${t}`);
+      });
+
+      function renderAll() {
+        const selectedTrack = select.property("value");
+        const showLines = d3.select("#showLinesToggle").property("checked");
+        const filtered = selectedTrack === "ALL"
+          ? data
+          : data.filter(d => d.track_id === selectedTrack);
+
+        renderDotPlot(filtered, colorScale, showLines, selectedTrack);
+        renderLineChart(filtered, data, colorScale, selectedTrack);
+        renderBoxPlot(filtered, colorScale, selectedTrack);
+      }
+
+      select.on("change", renderAll);
+      d3.select("#showLinesToggle").on("change", renderAll);
+      d3.select("#resetBtn").on("click", () => {
+        select.property("value", "ALL");
+        renderAll();
+      });
+
+      renderAll();
+    });
+
+    // ==========================================
+    // 1. MULTILAYER DOT PLOT
+    // ==========================================
+    function renderDotPlot(data, colorScale, showLines, selectedTrack) {
+      const container = d3.select("#dotPlot");
+      container.html("");
+
+      // Show frames 0–10 when viewing All Tracks (matching PDF), or full track range when filtered
+      const maxFrame = selectedTrack === "ALL" ? 10 : d3.max(data, d => d.frame_t);
+      const minFrame = selectedTrack === "ALL" ? 0 : d3.min(data, d => d.frame_t);
+      const frames = d3.range(minFrame, maxFrame + 1);
+      const frameIndex = new Map(frames.map((f, i) => [f, i]));
+
+      const subset = data.filter(d => d.frame_t >= minFrame && d.frame_t <= maxFrame);
+
+      const panelW = 110;
+      const panelH = 150;
+      const margin = { top: 28, right: 20, bottom: 38, left: 48 };
+      const width = frames.length * panelW + margin.left + margin.right;
+      const height = panelH + margin.top + margin.bottom;
+
+      const svg = container.append("svg")
+        .attr("width", width)
+        .attr("height", height);
+
+      const maxX = d3.max(subset, d => d.position_x_t) || 1200;
+      const maxY = d3.max(subset, d => d.position_y_t) || 800;
+
+      const xScale = d3.scaleLinear().domain([0, maxX]).range([5, panelW - 5]);
+      // Inverted Y-axis so 0 is at top (matching Tableau PDF)
+      const yScale = d3.scaleLinear().domain([maxY, 0]).range([panelH, 0]);
+
+      // Left Y-Axis
+      svg.append("g")
+        .attr("transform", `translate(${margin.left}, ${margin.top})`)
+        .call(d3.axisLeft(yScale).ticks(3));
+
+      svg.append("text")
+        .attr("transform", "rotate(-90)")
+        .attr("x", -(margin.top + panelH / 2))
+        .attr("y", 14)
+        .attr("text-anchor", "middle")
+        .attr("font-size", "11px")
+        .text("position_y_t");
+
+      const plotArea = svg.append("g")
+        .attr("transform", `translate(${margin.left}, ${margin.top})`);
+
+      // Draw frame panels & X axes
+      frames.forEach((f, idx) => {
+        const g = plotArea.append("g")
+          .attr("transform", `translate(${idx * panelW}, 0)`);
+
+        g.append("rect")
+          .attr("width", panelW)
+          .attr("height", panelH)
+          .attr("fill", "none")
+          .attr("stroke", "#ddd");
+
+        g.append("text")
+          .attr("x", panelW / 2)
+          .attr("y", -8)
+          .attr("text-anchor", "middle")
+          .attr("font-size", "11px")
+          .text(f);
+
+        g.append("g")
+          .attr("transform", `translate(0, ${panelH})`)
+          .call(d3.axisBottom(xScale).ticks(2).tickFormat(d3.format("~s")));
+      });
+
+      // Exact frame-to-frame links using HAS_FUTURE and _t_plus_1 columns
+      if (showLines) {
+        const links = subset.filter(d =>
+          d.HAS_FUTURE &&
+          d.frame_t_plus_1 !== null &&
+          frameIndex.has(d.frame_t_plus_1) &&
+          d.position_x_t_plus_1 !== null &&
+          d.position_y_t_plus_1 !== null
+        );
+
+        plotArea.selectAll(".link-line")
+          .data(links)
+          .enter()
+          .append("line")
+          .attr("x1", d => frameIndex.get(d.frame_t) * panelW + xScale(d.position_x_t))
+          .attr("y1", d => yScale(d.position_y_t))
+          .attr("x2", d => frameIndex.get(d.frame_t_plus_1) * panelW + xScale(d.position_x_t_plus_1))
+          .attr("y2", d => yScale(d.position_y_t_plus_1))
+          .attr("stroke", d => colorScale(d.track_id))
+          .attr("stroke-width", selectedTrack === "ALL" ? 0.8 : 1.6)
+          .attr("stroke-opacity", selectedTrack === "ALL" ? 0.4 : 0.85);
+      }
+
+      // Cell marks shaped by FUTURE_STATUS
+      const symbolGen = d3.symbol().size(selectedTrack === "ALL" ? 24 : 48);
+      function getSymbolPath(status) {
+        if (status === "divided") return symbolGen.type(d3.symbolCircle)();
+        return symbolGen.type(d3.symbolCross)();
+      }
+
+      plotArea.selectAll(".cell-dot")
+        .data(subset)
+        .enter()
+        .append("path")
+        .attr("d", d => getSymbolPath(d.FUTURE_STATUS))
+        .attr("transform", d => {
+          const cx = frameIndex.get(d.frame_t) * panelW + xScale(d.position_x_t);
+          const cy = yScale(d.position_y_t);
+          const rot = d.FUTURE_STATUS === "no_future" ? 45 : 0;
+          return `translate(${cx},${cy}) rotate(${rot})`;
+        })
+        .attr("fill", d => colorScale(d.track_id))
+        .attr("opacity", 0.9)
+        .on("mouseover", (event, d) => {
+          tooltip.style("opacity", 1)
+            .html(`
+              <strong>Track ${d.track_id}</strong> | Cell ${d.cell_id}<br>
+              Frame: ${d.frame_t}<br>
+              Pos: (${d.position_x_t.toFixed(1)}, ${d.position_y_t.toFixed(1)})<br>
+              Status: ${d.FUTURE_STATUS}
+            `);
+        })
+        .on("mousemove", event => {
+          tooltip.style("left", (event.pageX + 12) + "px")
+.style("top", (event.pageY - 24) + "px");
+})
+.on("mouseout", () => tooltip.style("opacity", 0));
+}
+
+// ==========================================
+// 2. AMOUNT OF CELLS LINE GRAPH
+// ==========================================
+function renderLineChart(filtered, fullData, colorScale, selectedTrack) {
+const container = d3.select("#lineChart");
+container.html("");
+const margin = { top: 20, right: 30, bottom: 45, left: 50 };
+const width = 1050 - margin.left - margin.right;
+const height = 280 - margin.top - margin.bottom;
+const svg = container.append("svg")
+.attr("width", width + margin.left + margin.right)
+.attr("height", height + margin.top + margin.bottom)
+.append("g")
+.attr("transform", translate(${margin.left},${margin.top}));
+const allFrames = Array.from(new Set(fullData.map(d => d.frame_t))).sort((a, b) => a - b);
+const tracks = Array.from(new Set(filtered.map(d => d.track_id)));
+// Count distinct cell_id per (track_id, frame_t), filling missing frames with 0
+const series = tracks.map(trackId => {
+const trackRows = filtered.filter(d => d.track_id === trackId);
+const byFrame = d3.rollup(
+trackRows,
+v => new Set(v.map(d => d.cell_id)).size,
+d => d.frame_t
+);
+return {
+trackId,
+values: allFrames.map(f => ({ frame: f, count: byFrame.get(f) || 0 }))
+};
+});
+const xScale = d3.scalePoint().domain(allFrames).range([0, width]);
+const maxCount = d3.max(series, s => d3.max(s.values, v => v.count)) || 4;
+const yScale = d3.scaleLinear().domain([0, maxCount]).nice().range([height, 0]);
+svg.append("g")
+.attr("transform", translate(0,${height}))
+.call(d3.axisBottom(xScale).tickValues(allFrames.filter((_, i) => i % 2 === 0)));
+svg.append("g").call(d3.axisLeft(yScale).ticks(maxCount));
+svg.append("text")
+.attr("transform", "rotate(-90)")
+.attr("x", -height / 2)
+.attr("y", -36)
+.attr("text-anchor", "middle")
+.attr("font-size", "11px")
+.text("Distinct Cell Count");
+const line = d3.line()
+.x(d => xScale(d.frame))
+.y(d => yScale(d.count));
+svg.selectAll(".track-line")
+.data(series)
+.enter()
+.append("path")
+.attr("fill", "none")
+.attr("stroke", d => colorScale(d.trackId))
+.attr("stroke-width", selectedTrack === "ALL" ? 1.2 : 2.5)
+.attr("opacity", selectedTrack === "ALL" ? 0.75 : 1)
+.attr("d", d => line(d.values))
+.on("mouseover", (event, d) => {
+tooltip.style("opacity", 1).html(<strong>Track ${d.trackId}</strong>);
+})
+.on("mousemove", event => {
+tooltip.style("left", (event.pageX + 12) + "px")
+.style("top", (event.pageY - 24) + "px");
+})
+.on("mouseout", () => tooltip.style("opacity", 0));
+}
+
+// ==========================================
+// 3. DISPLACEMENT BOX PLOT
+// ==========================================
+function renderBoxPlot(filtered, colorScale, selectedTrack) {
+const container = d3.select("#boxPlot");
+container.html("");
+const valid = filtered.filter(d => d.DISPLACEMENT !== null);
+const grouped = d3.groups(valid, d => d.track_id)
+.sort((a, b) => +a[0] - +b[0]);
+const margin = { top: 20, right: 30, bottom: 55, left: 50 };
+const width = Math.max(950, grouped.length * 30);
+const height = 280 - margin.top - margin.bottom;
+const svg = container.append("svg")
+.attr("width", width + margin.left + margin.right)
+.attr("height", height + margin.top + margin.bottom)
+.append("g")
+.attr("transform", translate(${margin.left},${margin.top}));
+const xScale = d3.scaleBand()
+.domain(grouped.map(d => d[0]))
+.range([0, width])
+.padding(0.35);
+const maxDisp = d3.max(valid, d => d.DISPLACEMENT) || 80;
+const yScale = d3.scaleLinear().domain([0, maxDisp]).nice().range([height, 0]);
+svg.append("g")
+.attr("transform", translate(0,${height}))
+.call(d3.axisBottom(xScale))
+.selectAll("text")
+.attr("transform", "rotate(-90)")
+.attr("x", -8)
+.attr("y", -3)
+.style("text-anchor", "end");
+svg.append("g").call(d3.axisLeft(yScale));
+svg.append("text")
+.attr("transform", "rotate(-90)")
+.attr("x", -height / 2)
+.attr("y", -36)
+.attr("text-anchor", "middle")
+.attr("font-size", "11px")
+.text("DISPLACEMENT");
+grouped.forEach(([trackId, rows]) => {
+const vals = rows.map(r => r.DISPLACEMENT).sort(d3.ascending);
+const q1 = d3.quantile(vals, 0.25);
+const median = d3.quantile(vals, 0.5);
+const q3 = d3.quantile(vals, 0.75);
+const iqr = q3 - q1;
+const lowerFence = Math.max(d3.min(vals), q1 - 1.5 * iqr);
+const upperFence = Math.min(d3.max(vals), q3 + 1.5 * iqr);
+const outliers = vals.filter(v => v < lowerFence || v > upperFence);
+const cx = xScale(trackId) + xScale.bandwidth() / 2;
+const bw = Math.min(22, xScale.bandwidth());
+// Whisker stem
+svg.append("line")
+.attr("x1", cx).attr("x2", cx)
+.attr("y1", yScale(lowerFence)).attr("y2", yScale(upperFence))
+.attr("stroke", "#555");
+// Whisker caps
+[lowerFence, upperFence].forEach(w => {
+svg.append("line")
+.attr("x1", cx - bw / 3).attr("x2", cx + bw / 3)
+.attr("y1", yScale(w)).attr("y2", yScale(w))
+.attr("stroke", "#555");
+});
+// IQR Box
+svg.append("rect")
+.attr("x", cx - bw / 2)
+.attr("y", yScale(q3))
+.attr("width", bw)
+.attr("height", Math.max(1, yScale(q1) - yScale(q3)))
+.attr("fill", "#d9dde2")
+.attr("stroke", "#555")
+.on("mouseover", () => {
+tooltip.style("opacity", 1).html(<strong>Track ${trackId}</strong> (n=${vals.length})<br> Upper Whisker: ${upperFence.toFixed(2)}<br> Q3: ${q3.toFixed(2)}<br> Median: ${median.toFixed(2)}<br> Q1: ${q1.toFixed(2)}<br> Lower Whisker: ${lowerFence.toFixed(2)});
+})
+.on("mousemove", event => {
+tooltip.style("left", (event.pageX + 12) + "px")
+.style("top", (event.pageY - 24) + "px");
+})
+.on("mouseout", () => tooltip.style("opacity", 0));
+// Median line
+svg.append("line")
+.attr("x1", cx - bw / 2).attr("x2", cx + bw / 2)
+.attr("y1", yScale(median)).attr("y2", yScale(median))
+.attr("stroke", "#111")
+.attr("stroke-width", 2);
+// Outliers
+svg.selectAll(.outlier-${trackId})
+.data(outliers)
+.enter()
+.append("circle")
+.attr("cx", cx)
+.attr("cy", d => yScale(d))
+.attr("r", 2)
+.attr("fill", colorScale(trackId));
+});
+}
