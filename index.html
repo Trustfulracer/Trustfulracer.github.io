@@ -40,6 +40,66 @@
       cursor: pointer;
     }
     button:hover { background: #f0f0f0; }
+    .main-layout {
+      display: flex;
+      gap: 1.5rem;
+      align-items: flex-start;
+    }
+    .charts-column {
+      flex: 1;
+      min-width: 0;
+    }
+    .legend-sidebar {
+      width: 210px;
+      flex-shrink: 0;
+      background: #fff;
+      padding: 1rem 1.25rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      position: sticky;
+      top: 1rem;
+    }
+    .legend-sidebar h3 {
+      margin: 0 0 0.5rem 0;
+      font-size: 0.95rem;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 0.4rem;
+    }
+    .legend-list {
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 1rem;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      user-select: none;
+    }
+    .legend-item:hover { background: #f3f4f6; }
+    .legend-item.active {
+      background: #e0f2fe;
+      font-weight: 600;
+    }
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .status-legend {
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
     .chart-card {
       background: #fff;
       padding: 1.25rem 1.5rem;
@@ -48,12 +108,9 @@
       box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     }
     .chart-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
       margin-bottom: 0.75rem;
     }
-    .chart-header h2 { margin: 0; font-size: 1.15rem; }
+    .chart-header h2 { margin: 0 0 0.25rem 0; font-size: 1.15rem; }
     .chart-subtitle { font-size: 0.85rem; color: #666; }
     .scroll-x {
       overflow-x: auto;
@@ -62,7 +119,7 @@
     .tooltip {
       position: absolute;
       pointer-events: none;
-      background: rgba(20, 20, 20, 0.9);
+      background: rgba(20, 20, 20, 0.92);
       color: #fff;
       padding: 6px 10px;
       border-radius: 4px;
@@ -71,12 +128,6 @@
       opacity: 0;
       transition: opacity 0.1s;
       z-index: 100;
-    }
-    .legend-row {
-      display: flex;
-      gap: 1rem;
-      font-size: 0.85rem;
-      align-items: center;
     }
   </style>
 </head>
@@ -92,46 +143,63 @@
         <option value="ALL">All Tracks</option>
       </select>
       <button id="reset-btn">Reset Filter</button>
+
       <label for="frame-limit" style="margin-left: 0.5rem;">Frames shown:</label>
       <select id="frame-limit">
         <option value="12">First 12 Frames (0–11)</option>
         <option value="25">First 25 Frames</option>
         <option value="ALL">All Frames</option>
       </select>
+
+      <label style="margin-left: 0.5rem; cursor: pointer;">
+        <input type="checkbox" id="toggle-links" checked> Show Connecting Lines
+      </label>
     </div>
   </header>
 
-  <!-- Chart 1: Multilayer Dot Plot -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div>
-        <h2>1. Multilayer Dot Plot (Position X vs. Position Y by Frame)</h2>
-        <span class="chart-subtitle">Shapes show Future Status: <strong>+</strong> ok, <strong>○</strong> divided, <strong>×</strong> no_future. Click any point to filter by its Track ID.</span>
+  <div class="main-layout">
+    <div class="charts-column">
+      <!-- Chart 1: Multilayer Dot Plot -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2>1. Multilayer Dot Plot (Position X vs. Position Y by Frame)</h2>
+          <span class="chart-subtitle">Connecting lines link each cell in Frame T to its target position in Frame T+1. Click any dot or line to isolate that Track ID.</span>
+        </div>
+        <div id="chart-1" class="scroll-x"></div>
       </div>
-    </div>
-    <div id="chart-1" class="scroll-x"></div>
-  </div>
 
-  <!-- Chart 2: Amount of Cells Line Graph -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div>
-        <h2>2. Amount of Cells Line Graph</h2>
-        <span class="chart-subtitle">Count of Cell ID per Frame and Track ID (missing frames zero-filled). Click a line to filter by Track ID.</span>
+      <!-- Chart 2: Amount of Cells Line Graph -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2>2. Amount of Cells Line Graph</h2>
+          <span class="chart-subtitle">Count of Cell ID per Frame and Track ID (missing frames zero-filled). Click a line to filter by Track ID.</span>
+        </div>
+        <div id="chart-2" class="scroll-x"></div>
       </div>
-    </div>
-    <div id="chart-2" class="scroll-x"></div>
-  </div>
 
-  <!-- Chart 3: Displacement Box Plot -->
-  <div class="chart-card">
-    <div class="chart-header">
-      <div>
-        <h2>3. Displacement Box Plot by Track ID</h2>
-        <span class="chart-subtitle">Distribution of Displacement per Track ID (nulls excluded). Click any box to filter across all charts.</span>
+      <!-- Chart 3: Displacement Box Plot -->
+      <div class="chart-card">
+        <div class="chart-header">
+          <h2>3. Displacement Box Plot by Track ID</h2>
+          <span class="chart-subtitle">Distribution of Displacement per Track ID (nulls excluded). Click any box to filter across all charts.</span>
+        </div>
+        <div id="chart-3" class="scroll-x"></div>
       </div>
     </div>
-    <div id="chart-3" class="scroll-x"></div>
+
+    <!-- Right Sidebar Legend -->
+    <aside class="legend-sidebar">
+      <h3>Track ID Legend</h3>
+      <div style="font-size: 0.78rem; color: #666; margin-bottom: 6px;">Click a Track ID to filter:</div>
+      <div id="track-legend" class="legend-list"></div>
+
+      <h3>Future Status</h3>
+      <div class="status-legend">
+        <div><strong>○</strong> &nbsp;divided</div>
+        <div><strong>×</strong> &nbsp;no_future</div>
+        <div><strong>+</strong> &nbsp;ok</div>
+      </div>
+    </aside>
   </div>
 
   <div id="tooltip" class="tooltip"></div>
