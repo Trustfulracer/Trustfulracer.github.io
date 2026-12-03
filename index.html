@@ -138,11 +138,13 @@
       <h1>Cell Tracking Dashboard (GT_FLD_2)</h1>
     </div>
     <div class="filter-bar">
-      <label for="track-select"><strong>Filter by Track ID:</strong></label>
-      <select id="track-select">
-        <option value="ALL">All Tracks</option>
+      <label for="track-select"><strong>Filter by Track ID(s):</strong></label>
+      <select id="track-select" multiple size="4" title="Hold Ctrl/Cmd to select multiple, or click tracks in the legend/charts">
       </select>
-      <button id="reset-btn">Reset Filter</button>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <button id="reset-btn">Reset Filter</button>
+        <span id="selection-status" style="font-size: 0.8rem; color: #555;">Showing: All Tracks</span>
+      </div>
 
       <label for="frame-limit" style="margin-left: 0.5rem;">Frames shown:</label>
       <select id="frame-limit">
