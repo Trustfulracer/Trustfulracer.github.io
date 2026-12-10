@@ -2,7 +2,8 @@ const CSV_FILENAME = "GT_FLD_2.csv";
 
 let globalData = [];
 let selectedTracks = new Set(); // Empty Set = All Tracks shown
-let maxFramesToShow = 12;
+let allFrames = [];
+let currentFrameIndex = 0;
 let showConnectingLines = true;
 
 const tooltip = d3.select("#tooltip");
@@ -51,10 +52,24 @@ d3.csv(CSV_FILENAME).then(raw => {
     updateAllCharts();
   });
 
-  d3.select("#frame-limit").on("change", function() {
-    maxFramesToShow = this.value === "ALL" ? Infinity : +this.value;
-    updateAllCharts();
-  });
+  // Populate sorted frames and configure the slider
+allFrames = Array.from(new Set(globalData.map(d => d.frame_t))).sort((a, b) => a - b);
+const slider = d3.select("#frame-slider")
+  .attr("min", 0)
+  .attr("max", Math.max(0, allFrames.length - 1))
+  .property("value", 0);
+
+d3.select("#frame-slider-label").text(allFrames[0] ?? 0);
+
+slider.on("input", function() {
+  currentFrameIndex = +this.value;
+  d3.select("#frame-slider-label").text(allFrames[currentFrameIndex]);
+  const isAll = selectedTracks.size === 0;
+  const filteredData = isAll
+    ? globalData
+    : globalData.filter(d => selectedTracks.has(d.track_id));
+  renderMultilayerDotPlot(filteredData, getColorScale(allTracks), isAll);
+});
 
   d3.select("#toggle-links").on("change", function() {
     showConnectingLines = this.checked;
@@ -137,97 +152,96 @@ function renderLegend(allTracks, colorScale) {
 }
 
 /* =========================================================
-   CHART 1: Multilayer Dot Plot + Cross-Frame Connecting Lines
+   CHART 1: Single-Frame Position Plot + Movement Vectors
    ========================================================= */
 function renderMultilayerDotPlot(data, colorScale, isAll) {
   const container = d3.select("#chart-1");
   container.html("");
 
-  const allFrames = Array.from(new Set(globalData.map(d => d.frame_t))).sort((a, b) => a - b);
-  const frames = allFrames.slice(0, maxFramesToShow);
-  const frameIndexMap = new Map(frames.map((f, i) => [f, i]));
+  if (allFrames.length === 0) return;
+
+  const activeFrame = allFrames[currentFrameIndex];
+  const frameData = data.filter(d => d.frame_t === activeFrame && d.position_x_t !== null && d.position_y_t !== null);
 
   const xExtent = d3.extent(globalData, d => d.position_x_t);
   const yExtent = d3.extent(globalData, d => d.position_y_t);
 
-  const panelW = 115;
-  const panelH = 145;
-  const margin = { top: 28, right: 15, bottom: 35, left: 45 };
-  const totalW = margin.left + frames.length * panelW + margin.right;
-  const totalH = margin.top + panelH + margin.bottom;
+  // Fit cleanly to container width without horizontal scrolling
+  const containerWidth = container.node().getBoundingClientRect().width || 800;
+  const margin = { top: 25, right: 25, bottom: 42, left: 55 };
+  const width = Math.max(400, containerWidth - margin.left - margin.right);
+  const height = 380 - margin.top - margin.bottom;
 
   const svg = container.append("svg")
-    .attr("width", Math.max(totalW, 600))
-    .attr("height", totalH);
+    .attr("width", width + margin.left + margin.right)
+    .attr("height", height + margin.top + margin.bottom);
+
+  const plotG = svg.append("g")
+    .attr("transform", `translate(${margin.left},${margin.top})`);
 
   const xMax = Math.max(1200, xExtent[1] || 1200);
   const yMax = Math.max(600, yExtent[1] || 600);
 
-  const xScale = d3.scaleLinear().domain([0, xMax]).range([5, panelW - 5]);
-  const yScale = d3.scaleLinear().domain([0, yMax]).range([panelH, 0]);
+  const xScale = d3.scaleLinear().domain([0, xMax]).range([0, width]);
+  const yScale = d3.scaleLinear().domain([0, yMax]).range([height, 0]);
 
-  svg.append("g")
-    .attr("transform", "translate(" + margin.left + "," + margin.top + ")")
-    .call(d3.axisLeft(yScale).ticks(4))
-    .append("text")
-    .attr("transform", "rotate(-90)")
-    .attr("x", -panelH / 2)
-    .attr("y", -34)
-    .attr("fill", "#333")
+  // Plot background
+  plotG.append("rect")
+    .attr("width", width)
+    .attr("height", height)
+    .attr("fill", "#fafafa")
+    .attr("stroke", "#ddd");
+
+  // X Axis
+  plotG.append("g")
+    .attr("transform", `translate(0,${height})`)
+    .call(d3.axisBottom(xScale));
+
+  plotG.append("text")
+    .attr("x", width / 2)
+    .attr("y", height + 36)
     .attr("text-anchor", "middle")
-    .style("font-size", "11px")
+    .style("font-size", "12px")
+    .text("Position X T");
+
+  // Y Axis
+  plotG.append("g")
+    .call(d3.axisLeft(yScale));
+
+  plotG.append("text")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -height / 2)
+    .attr("y", -40)
+    .attr("text-anchor", "middle")
+    .style("font-size", "12px")
     .text("Position Y T");
 
-  frames.forEach((frame, idx) => {
-    const g = svg.append("g")
-      .attr("transform", "translate(" + (margin.left + idx * panelW) + "," + margin.top + ")");
+  // Frame watermark/title inside plot
+  plotG.append("text")
+    .attr("x", width - 12)
+    .attr("y", 22)
+    .attr("text-anchor", "end")
+    .style("font-size", "13px")
+    .style("font-weight", "600")
+    .style("fill", "#64748b")
+    .text(`Frame ${activeFrame} (${frameData.length} cells)`);
 
-    g.append("rect")
-      .attr("width", panelW)
-      .attr("height", panelH)
-      .attr("fill", idx % 2 === 0 ? "#fafafa" : "#ffffff")
-      .attr("stroke", "#ddd");
-
-    g.append("text")
-      .attr("x", panelW / 2)
-      .attr("y", -8)
-      .attr("text-anchor", "middle")
-      .style("font-size", "11px")
-      .style("font-weight", "600")
-      .text(frame);
-
-    g.append("g")
-      .attr("transform", "translate(0," + panelH + ")")
-      .call(d3.axisBottom(xScale).tickValues([0, 500, 1000]).tickFormat(d => d === 0 ? "0" : (d / 1000) + "K"))
-      .selectAll("text")
-      .style("font-size", "9px");
-  });
-
-  const linksLayer = svg.append("g")
-    .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
+  // Movement vectors (Frame T -> Frame T+1)
+  const linksLayer = plotG.append("g");
 
   if (showConnectingLines) {
-    const links = [];
-    data.forEach(d => {
-      const startPanelIdx = frameIndexMap.get(d.frame_t);
-      if (startPanelIdx === undefined || d.position_x_t === null || d.position_y_t === null) return;
-
-      const nextFrame = d.frame_t_plus_1 !== null ? d.frame_t_plus_1 : d.frame_t + 1;
-      const endPanelIdx = frameIndexMap.get(nextFrame);
-
-      if (endPanelIdx !== undefined && d.position_x_t_plus_1 !== null && d.position_y_t_plus_1 !== null) {
-        links.push({
-          track_id: d.track_id,
-          cell_id: d.cell_id,
-          fromFrame: d.frame_t,
-          toFrame: nextFrame,
-          x1: startPanelIdx * panelW + xScale(d.position_x_t),
-          y1: yScale(d.position_y_t),
-          x2: endPanelIdx * panelW + xScale(d.position_x_t_plus_1),
-          y2: yScale(d.position_y_t_plus_1)
-        });
-      }
-    });
+    const links = frameData
+      .filter(d => d.position_x_t_plus_1 !== null && d.position_y_t_plus_1 !== null)
+      .map(d => ({
+        track_id: d.track_id,
+        cell_id: d.cell_id,
+        fromFrame: d.frame_t,
+        toFrame: d.frame_t_plus_1 !== null ? d.frame_t_plus_1 : d.frame_t + 1,
+        x1: xScale(d.position_x_t),
+        y1: yScale(d.position_y_t),
+        x2: xScale(d.position_x_t_plus_1),
+        y2: yScale(d.position_y_t_plus_1)
+      }));
 
     linksLayer.selectAll("line.frame-link")
       .data(links)
@@ -239,61 +253,68 @@ function renderMultilayerDotPlot(data, colorScale, isAll) {
       .attr("x2", d => d.x2)
       .attr("y2", d => d.y2)
       .attr("stroke", d => colorScale(d.track_id))
-      .attr("stroke-width", isAll ? 1 : 1.8)
-      .attr("stroke-opacity", isAll ? 0.35 : 0.85)
+      .attr("stroke-width", isAll ? 1.5 : 2.2)
+      .attr("stroke-opacity", isAll ? 0.55 : 0.9)
       .style("cursor", "pointer")
       .on("mouseover", function(event, d) {
-        d3.select(this).attr("stroke-width", 2.8).attr("stroke-opacity", 1);
-        tooltip.style("opacity", 1).html("<strong>Track ID:</strong> " + d.track_id + "<br><strong>Cell ID:</strong> " + d.cell_id + "<br><strong>Transition:</strong> Frame " + d.fromFrame + " &rarr; " + d.toFrame);
+        d3.select(this).attr("stroke-width", 3).attr("stroke-opacity", 1);
+        tooltip.style("opacity", 1).html(
+          `<strong>Track ID:</strong> ${d.track_id}<br>` +
+          `<strong>Cell ID:</strong> ${d.cell_id}<br>` +
+          `<strong>Vector:</strong> Frame ${d.fromFrame} &rarr; ${d.toFrame}`
+        );
       })
       .on("mousemove", event => {
         tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 28) + "px");
       })
       .on("mouseout", function() {
         d3.select(this)
-          .attr("stroke-width", isAll ? 1 : 1.8)
-          .attr("stroke-opacity", isAll ? 0.35 : 0.85);
+          .attr("stroke-width", isAll ? 1.5 : 2.2)
+          .attr("stroke-opacity", isAll ? 0.55 : 0.9);
         tooltip.style("opacity", 0);
       })
       .on("click", (event, d) => toggleTrackAndSync(d.track_id));
   }
 
-  const dotsLayer = svg.append("g")
-    .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
+  // Cell symbols for current frame
+  const dotsLayer = plotG.append("g");
 
   const getSymbol = status => {
-    if (status === "divided") return d3.symbol().type(d3.symbolCircle).size(42)();
-    if (status === "no_future") return d3.symbol().type(d3.symbolCross).size(42)();
-    return d3.symbol().type(d3.symbolPlus).size(42)();
+    if (status === "divided") return d3.symbol().type(d3.symbolCircle).size(65)();
+    if (status === "no_future") return d3.symbol().type(d3.symbolCross).size(65)();
+    return d3.symbol().type(d3.symbolPlus).size(65)();
   };
 
-  const visibleDots = data.filter(d => frameIndexMap.has(d.frame_t) && d.position_x_t !== null && d.position_y_t !== null);
-
   dotsLayer.selectAll("path.cell-dot")
-    .data(visibleDots)
+    .data(frameData)
     .enter()
     .append("path")
     .attr("class", "cell-dot")
     .attr("d", d => getSymbol(d.FUTURE_STATUS))
     .attr("transform", d => {
-      const panelIdx = frameIndexMap.get(d.frame_t);
-      const cx = panelIdx * panelW + xScale(d.position_x_t);
+      const cx = xScale(d.position_x_t);
       const cy = yScale(d.position_y_t);
       const rot = d.FUTURE_STATUS === "no_future" ? " rotate(45)" : "";
-      return "translate(" + cx + "," + cy + ")" + rot;
-})
-.attr("fill", d => d.FUTURE_STATUS === "divided" ? "none" : colorScale(d.track_id))
-.attr("stroke", d => colorScale(d.track_id))
-.attr("stroke-width", 1.3)
-.style("cursor", "pointer")
-.on("mouseover", (event, d) => {
-tooltip.style("opacity", 1).html("<strong>Track ID:</strong> " + d.track_id + "<br><strong>Cell ID:</strong> " + d.cell_id + "<br><strong>Frame:</strong> " + d.frame_t + "<br><strong>Pos (X, Y):</strong> (" + d.position_x_t.toFixed(1) + ", " + d.position_y_t.toFixed(1) + ")<br><strong>Status:</strong> " + d.FUTURE_STATUS);
-})
-.on("mousemove", event => {
-tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 28) + "px");
-})
-.on("mouseout", () => tooltip.style("opacity", 0))
-.on("click", (event, d) => toggleTrackAndSync(d.track_id));
+      return `translate(${cx},${cy})${rot}`;
+    })
+    .attr("fill", d => d.FUTURE_STATUS === "divided" ? "none" : colorScale(d.track_id))
+    .attr("stroke", d => colorScale(d.track_id))
+    .attr("stroke-width", 1.5)
+    .style("cursor", "pointer")
+    .on("mouseover", (event, d) => {
+      tooltip.style("opacity", 1).html(
+        `<strong>Track ID:</strong> ${d.track_id}<br>` +
+        `<strong>Cell ID:</strong> ${d.cell_id}<br>` +
+        `<strong>Frame:</strong> ${d.frame_t}<br>` +
+        `<strong>Pos (X, Y):</strong> (${d.position_x_t.toFixed(1)}, ${d.position_y_t.toFixed(1)})<br>` +
+        `<strong>Status:</strong> ${d.FUTURE_STATUS}`
+      );
+    })
+    .on("mousemove", event => {
+      tooltip.style("left", (event.pageX + 12) + "px").style("top", (event.pageY - 28) + "px");
+    })
+    .on("mouseout", () => tooltip.style("opacity", 0))
+    .on("click", (event, d) => toggleTrackAndSync(d.track_id));
 }
 /* =========================================================
    CHART 2: Amount of Cells Line Graph (Zero-filled frames)
