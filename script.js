@@ -167,10 +167,10 @@ function renderMultilayerDotPlot(data, colorScale, isAll) {
   const yExtent = d3.extent(globalData, d => d.position_y_t);
 
   // Fit cleanly to container width without horizontal scrolling
-  const containerWidth = container.node().getBoundingClientRect().width || 800;
-  const margin = { top: 25, right: 25, bottom: 42, left: 55 };
-  const width = Math.max(400, containerWidth - margin.left - margin.right);
-  const height = 380 - margin.top - margin.bottom;
+  const rect = container.node().getBoundingClientRect();
+const margin = { top: 15, right: 20, bottom: 38, left: 48 };
+const width = Math.max(250, rect.width - margin.left - margin.right);
+const height = Math.max(200, rect.height - margin.top - margin.bottom);
 
   const svg = container.append("svg")
     .attr("width", width + margin.left + margin.right)
@@ -343,10 +343,10 @@ function renderCellCountLineChart(data, allTracks, colorScale, isAll) {
 
   const maxCount = d3.max(series, s => d3.max(s.values, v => v.count)) || 3;
 
-  const containerWidth = container.node().getBoundingClientRect().width || 800;
-  const margin = { top: 20, right: 30, bottom: 40, left: 50 };
-  const width = Math.max(400, containerWidth - margin.left - margin.right);
-  const height = 240 - margin.top - margin.bottom;
+  const rect = container.node().getBoundingClientRect();
+const margin = { top: 12, right: 20, bottom: 35, left: 45 };
+const width = Math.max(250, rect.width - margin.left - margin.right);
+const height = Math.max(120, rect.height - margin.top - margin.bottom);
 
    const svg = container.append("svg")
     .attr("width", width + margin.left + margin.right)
@@ -435,10 +435,10 @@ function renderDisplacementBoxPlot(data, colorScale, isAll) {
     d => d.track_id
   ).sort((a, b) => +a[0] - +b[0]);
 
-  const containerWidth = container.node().getBoundingClientRect().width || 800;
-  const margin = { top: 20, right: 30, bottom: 50, left: 50 };
-  const width = Math.max(400, containerWidth - margin.left - margin.right);
-  const height = 260 - margin.top - margin.bottom;
+  const rect = container.node().getBoundingClientRect();
+const margin = { top: 12, right: 20, bottom: 42, left: 45 };
+const width = Math.max(250, rect.width - margin.left - margin.right);
+const height = Math.max(120, rect.height - margin.top - margin.bottom);
 
   const svg = container.append("svg")
     .attr("width", width + margin.left + margin.right)
@@ -556,3 +556,7 @@ function renderDisplacementBoxPlot(data, colorScale, isAll) {
       .attr("opacity", 0.7);
   });
 }
+
+window.addEventListener("resize", () => {
+  if (globalData.length > 0) updateAllCharts();
+});
