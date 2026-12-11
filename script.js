@@ -343,11 +343,12 @@ function renderCellCountLineChart(data, allTracks, colorScale, isAll) {
 
   const maxCount = d3.max(series, s => d3.max(s.values, v => v.count)) || 3;
 
+  const containerWidth = container.node().getBoundingClientRect().width || 800;
   const margin = { top: 20, right: 30, bottom: 40, left: 50 };
-  const width = Math.max(850, allFrames.length * 14) - margin.left - margin.right;
+  const width = Math.max(400, containerWidth - margin.left - margin.right);
   const height = 240 - margin.top - margin.bottom;
 
-  const svg = container.append("svg")
+   const svg = container.append("svg")
     .attr("width", width + margin.left + margin.right)
     .attr("height", height + margin.top + margin.bottom)
     .append("g")
@@ -358,7 +359,7 @@ function renderCellCountLineChart(data, allTracks, colorScale, isAll) {
 
   svg.append("g")
     .attr("transform", "translate(0," + height + ")")
-    .call(d3.axisBottom(xScale).ticks(Math.min(allFrames.length, 30)));
+    .call(d3.axisBottom(xScale).ticks(Math.min(allFrames.length, Math.floor(width / 45))));
 
   svg.append("g")
     .call(d3.axisLeft(yScale).ticks(Math.max(4, maxCount + 1)).tickFormat(d3.format("d")));
