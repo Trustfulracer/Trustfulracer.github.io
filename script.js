@@ -435,9 +435,9 @@ function renderDisplacementBoxPlot(data, colorScale, isAll) {
     d => d.track_id
   ).sort((a, b) => +a[0] - +b[0]);
 
+  const containerWidth = container.node().getBoundingClientRect().width || 800;
   const margin = { top: 20, right: 30, bottom: 50, left: 50 };
-  const bandStep = isAll ? 28 : Math.max(36, Math.min(80, 600 / Math.max(1, grouped.length)));
-  const width = Math.max(850, grouped.length * bandStep) - margin.left - margin.right;
+  const width = Math.max(400, containerWidth - margin.left - margin.right);
   const height = 260 - margin.top - margin.bottom;
 
   const svg = container.append("svg")
@@ -449,16 +449,23 @@ function renderDisplacementBoxPlot(data, colorScale, isAll) {
   const xScale = d3.scaleBand()
     .domain(grouped.map(d => d[0]))
     .range([0, width])
-    .padding(0.35);
+    .padding(0.25);
 
   const yMax = d3.max(validRows, d => d.DISPLACEMENT) || 80;
   const yScale = d3.scaleLinear()
     .domain([0, Math.ceil(yMax / 10) * 10])
     .range([height, 0]);
 
+  // Only show a subset of Track ID labels on the X-axis if there are too many to fit cleanly
+  const maxLabels = Math.max(1, Math.floor(width / 22));
+  const step = Math.ceil(grouped.length / maxLabels);
+  const visibleTicks = grouped
+    .map(d => d[0])
+    .filter((_, i) => i % step === 0);
+
   svg.append("g")
     .attr("transform", "translate(0," + height + ")")
-    .call(d3.axisBottom(xScale))
+    .call(d3.axisBottom(xScale).tickValues(visibleTicks))
     .selectAll("text")
     .attr("transform", "rotate(-45)")
     .style("text-anchor", "end")
