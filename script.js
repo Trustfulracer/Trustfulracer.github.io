@@ -560,3 +560,28 @@ const height = Math.max(120, rect.height - margin.top - margin.bottom);
 window.addEventListener("resize", () => {
   if (globalData.length > 0) updateAllCharts();
 });
+
+const videoModal = document.getElementById("video-modal");
+const videoIframe = document.getElementById("project-video-iframe");
+const originalVideoSrc = videoIframe ? videoIframe.src : "";
+
+document.getElementById("open-video-btn")?.addEventListener("click", () => {
+  videoIframe.src = originalVideoSrc;
+  videoModal.style.display = "flex";
+});
+
+document.getElementById("close-video-btn")?.addEventListener("click", () => {
+  videoModal.style.display = "none";
+  videoIframe.src = ""; // Stops audio/video playback when closed
+});
+
+videoModal?.addEventListener("click", (e) => {
+  if (e.target === videoModal) {
+    videoModal.style.display = "none";
+    videoIframe.src = "";
+  }
+});
+
+window.addEventListener("resize", () => {
+  if (globalData.length > 0) updateAllCharts();
+});
